@@ -718,7 +718,7 @@ const LS = {
   set(k, v){ try{ localStorage.setItem('paddle.'+k, JSON.stringify(v)); }catch{} }
 };
 // App version: release date (US Pacific) + a letter per release that day. Set by `npm run bump`, with SHELL in sw.js.
-const APP_VERSION = '2026-11-21d';
+const APP_VERSION = '2026-12-05a';
 const settings = Object.assign({ speedsKt: { paddle: 3, hike: 2.17, bike: 8.69 }, units: { paddle: 'nm', hike: 'mi', bike: 'mi' }, variation: 13, layer: 'chart', gustKt: { paddle: 15, hike: 15, bike: 15 }, graph: 'tide', locMode: 1, shownMaps: [], view: 1 }, LS.get('settings', {}));
 // Older versions stored speed in the activity's display unit (Paddle: kt; Outback 1: kt for paddle, mph for hike).
 if (typeof settings.speed === 'number'){ settings.speedsKt.paddle = settings.speed; delete settings.speed; }
@@ -3111,15 +3111,8 @@ function aisDemo(){
 /* ---------- restrooms and parking (OpenStreetMap) ---------- */
 // 🚻 and P on the map: OSM restrooms and parking lots in view, via Overpass, kept per ~5 km cell for 30 days so
 // they show offline. Get forecast fetches the cells around the route for whichever is on.
-const OVERPASS_URLS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-async function overpass(q){
-  let err;
-  for (const url of OVERPASS_URLS){
-    try{ const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
-      if (!r.ok) throw new Error(r.status); return await r.json(); }catch(e){ err = e; }
-  }
-  throw err;
-}
+// Same servers and busy-server handling as Auto-align (align.js).
+const overpass = async q => (await loadAlign()).overpassJson(q);
 const yesT = v => v === 'yes';
 const feeTxt = t => !t.fee ? null : yesT(t.fee) || /^\d/.test(t.fee) ? 'Fee' + (t.charge ? `: ${t.charge}` : /^\d/.test(t.fee) ? `: ${t.fee}` : '') : t.fee === 'no' ? 'Free' : `Fee: ${t.fee}`;
 const accessTxt = t => !t.access || t.access === 'yes' || t.access === 'public' ? null : t.access === 'customers' ? 'Customers only' : t.access === 'private' ? 'Private' : t.access === 'permissive' ? null : `Access: ${t.access}`;

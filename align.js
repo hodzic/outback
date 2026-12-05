@@ -140,20 +140,28 @@ export function findWater(px, W, H, color){
 }
 
 /* ---------- 2. OSM water ---------- */
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+// A busy Overpass server can answer with an HTML error page (even with status 200), or with JSON whose
+// remark says the query timed out. Treat both as a failure and try the next server.
+export async function overpassJson(q, signal, urls = OVERPASS){
+  let busy = false, err;
+  for (const url of urls){
+    try{
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal });
+      const t = await r.text();
+      if (!r.ok || !/^\s*\{/.test(t)){ busy = true; throw new Error(`OpenStreetMap lookup failed (${r.ok ? 'not JSON' : r.status}).`); }
+      const j = JSON.parse(t);
+      if (/runtime error|timed out|out of memory/i.test(j.remark || '') && !j.elements?.length){ busy = true; throw new Error('OpenStreetMap lookup timed out.'); }
+      return j;
+    }catch(e){ err = e; if (signal?.aborted) break; }
+  }
+  throw busy ? new Error('OpenStreetMap servers are busy. Try again in a minute.') : err;
+}
 // bbox [south, west, north, east] -> outlines [[[lat, lon], ...], ...]
 export async function fetchOsmWater(bbox, signal){
   const b = bbox.map(v => v.toFixed(5)).join(',');
   const q = `[out:json][timeout:30];(way["natural"="water"](${b});relation["natural"="water"](${b});way["waterway"="riverbank"](${b});relation["waterway"="riverbank"](${b});way["natural"="coastline"](${b}););out geom(${b});`;
-  let err;
-  for (const url of OVERPASS){
-    try{
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal });
-      if (!r.ok) throw new Error(`OpenStreetMap water lookup failed (${r.status}).`);
-      return osmLines(await r.json());
-    }catch(e){ err = e; if (signal?.aborted) break; }
-  }
-  throw err;
+  return osmLines(await overpassJson(q, signal));
 }
 export function osmLines(j){
   const out = [], take = geom => { // nodes outside the clip box come back as null: split there

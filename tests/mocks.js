@@ -180,7 +180,7 @@ async function install(ctx, opts = {}){
     json(r, { version: '2.0', generated: t, host: 'https://tilecache.rainviewer.com',
       radar: { past: [3, 2, 1, 0].map(k => ({ time: t - k * 600, path: `/v2/radar/${t - k * 600}` })), nowcast: [] } });
   });
-  for (const h of ['overpass-api.de', 'overpass.kumi.systems'])
+  for (const h of ['overpass-api.de', 'overpass.kumi.systems', 'overpass.private.coffee'])
     await ctx.route(`https://${h}/**`, r => {
       const q = decodeURIComponent((r.request().postData() || '').replace(/^data=/, ''));
       if (/slipway/.test(q)){ ctx.launchHits = (ctx.launchHits || 0) + 1; return json(r, { elements: opts.launches || [

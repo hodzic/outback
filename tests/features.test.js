@@ -960,12 +960,17 @@ module.exports = async (browser, url, check) => {
     const [tLat, tLon] = lakeGeo(0, 792), M = 111000, err = p => Math.hypot((p.lat - tLat) * M, (p.lng - tLon) * M * Math.cos(tLat * Math.PI / 180));
     const corner = () => page.evaluate(() => state.nudge.layer._topLeft);
     const e0 = err(await corner());
+    // the first Overpass server is busy and sends an HTML page with status 200: the next server answers
+    await page.route('https://overpass-api.de/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<?xml version="1.0"?><html><body>rate_limited</body></html>' }));
     const t0 = Date.now(); await page.click('#nAlign');
     await page.waitForFunction(() => /Lined up|failed|No water|not near|Could not/.test(document.querySelector('#toast').textContent), null, { timeout: 30000 });
     const ms = Date.now() - t0, toast = await page.text('#toast'), e1 = err(await corner());
     c('Auto-align lines the lake up with OSM water', /Lined up with OpenStreetMap water/.test(toast) && e1 < 15 && e0 > 100, `${e0.toFixed(0)} m -> ${e1.toFixed(0)} m; ${toast}`);
     c('Auto-align reports the shoreline mismatch before and after', /off by \d+ ft → \d+ ft/.test(toast), toast);
     c('Auto-align takes under 5 s', ms < 5000, ms + ' ms');
+    const busy = await page.evaluate(async () => { try{ await (await loadAlign()).overpassJson('x', null, ['https://overpass-api.de/api/interpreter']); }catch(e){ return e.message; } });
+    c('every Overpass server busy: says so instead of a JSON parse error', /busy\. Try again/.test(busy) && !/JSON|token/.test(busy), busy);
+    await page.unroute('https://overpass-api.de/**');
     c('OSM water drawn while placing', await page.locator('path.leaflet-interactive, path').count() > 0 && await page.evaluate(() => { let n = 0; map.eachLayer(l => { if (l instanceof L.Polyline && l.options.dashArray === '4 4') n++; }); return n === 1; }));
     await page.screenshot({ path: path.join(OUT, 'feat-pdf-align.png') });
     c('Undo align offered', (await page.text('#nAlign')) === 'Undo align');
