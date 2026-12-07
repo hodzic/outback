@@ -135,13 +135,26 @@ module.exports = async (browser, url, check) => {
     await page.setInputFiles('#trackFile', path.join(OUT, 'watch2.gpx')); await page.waitForTimeout(600);
     c('Add track adds each recording in the file to this trip', await page.evaluate(n0 => trip.tracks.length === n0 + 2, n0) && await page.evaluate(() => trip.id) === id0);
     c('the plan is unchanged', await page.evaluate(() => JSON.stringify(trip.route)) === plan);
-    c('a recording from another day says so', /tracks added\. Recorded .*planned for/.test(await page.text('#toast')), await page.text('#toast'));
+    c('a recording from another day says so', /Added 2 tracks\. Recorded .*planned for/.test(await page.text('#toast')), await page.text('#toast'));
     c('the new tracks are listed', await page.locator('#trackList .track').count() === n0 + 2);
     await page.setInputFiles('#trackFile', path.join(OUT, 'watch2.gpx')); await page.waitForTimeout(500);
-    c('the same file again adds nothing', await page.evaluate(n0 => trip.tracks.length === n0 + 2, n0) && /already on this trip/.test(await page.text('#toast')), await page.text('#toast'));
-    fs.writeFileSync(path.join(OUT, 'plan.gpx'), '<gpx><rte><rtept lat="37.8" lon="-122.4"/><rtept lat="37.81" lon="-122.41"/></rte></gpx>');
+    c('the same file again adds nothing', await page.evaluate(n0 => trip.tracks.length === n0 + 2, n0) && /Nothing new.*already on this trip/.test(await page.text('#toast')), await page.text('#toast'));
+    // a planned route from the Trip tab goes on the end of the route; its waypoints become markers; twice adds nothing
+    fs.writeFileSync(path.join(OUT, 'plan.gpx'), '<gpx><wpt lat="37.805" lon="-122.405"><name>Lunch</name></wpt><rte><rtept lat="37.81" lon="-122.44"/><rtept lat="37.8" lon="-122.4"><name>Cove</name></rtept><rtept lat="37.81" lon="-122.41"/></rte></gpx>');
+    const m0 = await page.evaluate(() => trip.marks.length);
     await page.setInputFiles('#trackFile', path.join(OUT, 'plan.gpx')); await page.waitForTimeout(400);
-    c('a planned route (no times) is not a track, and says where it goes', /no recording with times.*Import trip or GPX/.test(await page.text('#toast')), await page.text('#toast'));
+    c('Import GPX adds a planned route to the end of this trip\'s route', await page.evaluate(() => JSON.stringify(trip.route)) === JSON.stringify([[37.80, -122.45], [37.81, -122.44], [37.8, -122.4, 'Cove'], [37.81, -122.41]]) && await page.evaluate(() => trip.id) === id0);
+    c('…and its waypoints as markers', await page.evaluate(m0 => trip.marks.length === m0 + 1 && trip.marks[trip.marks.length - 1].name === 'Lunch', m0));
+    c('…and says what it added', /Added 2 waypoints to the end of the route and marker Lunch/.test(await page.text('#toast')), await page.text('#toast'));
+    await page.setInputFiles('#trackFile', path.join(OUT, 'plan.gpx')); await page.waitForTimeout(400);
+    c('the same route again is not added twice', await page.evaluate(() => trip.route.length) === 4 && /route is already on this trip/.test(await page.text('#toast')), await page.text('#toast'));
+    // several files at once on a trip with no route: tracks from each, the route from the recordings
+    await page.evaluate(() => { trip.route = []; trip.tracks = []; changed(); });
+    fs.writeFileSync(path.join(OUT, 'day1.gpx'), `<gpx><trk><trkseg>${pts.map((p, i) => `<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(t0 + i * 60000).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`);
+    fs.writeFileSync(path.join(OUT, 'bad.gpx.txt'), '<gpx><trk>');
+    await page.setInputFiles('#trackFile', [path.join(OUT, 'watch2.gpx'), path.join(OUT, 'day1.gpx'), path.join(OUT, 'bad.gpx.txt')]); await page.waitForTimeout(600);
+    c('Import GPX takes several files into this trip', await page.evaluate(() => trip.tracks.length === 3 && trip.route.length >= 2 && trip.route[0][0] === 37.8 && trip.route[0][1] === -122.45), await page.evaluate(() => JSON.stringify(trip.route.slice(0, 2))));
+    c('…and names a file it could not read', /Added 3 tracks and a route of .*bad\.gpx\.txt: not a GPX file/.test(await page.text('#toast')), await page.text('#toast'));
     c('no page errors (tracks)', errors.length === 0, errors.join(' | ')); await ctx.close(); }
 
   { // clear waypoints, kayak icon, edit route

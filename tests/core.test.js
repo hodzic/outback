@@ -204,6 +204,18 @@ module.exports = async (browser, url, check) => {
     <trkpt lat="39.10" lon="-120.03"/><trkpt lat="39.12" lon="-120.02"/><trkpt lat="39.14" lon="-120.04"/></trkseg></trk></gpx>`);
   await page.setInputFiles('#file', path.join(OUT, 'tahoe.gpx')); await page.waitForTimeout(700);
   c('GPX import opens the trip', (await page.text('#tabTrip')) === 'Tahoe test' && await page.evaluate(() => state.view) === 1 && await page.locator('.wp').count() === 3);
+  { // several GPX files from the Trips page: one new trip, routes joined in the order picked
+    fs.writeFileSync(path.join(OUT, 'tahoe2.gpx'), '<gpx><wpt lat="39.2" lon="-120.1"><name>Camp</name></wpt><rte><name>Second</name><rtept lat="39.14" lon="-120.04"/><rtept lat="39.16" lon="-120.05"/></rte></gpx>');
+    fs.writeFileSync(path.join(OUT, 'tahoe1.gpx'), '<gpx><rte><name>Tahoe both</name><rtept lat="39.10" lon="-120.03"/><rtept lat="39.14" lon="-120.04"/></rte></gpx>');
+    const id1 = await page.evaluate(() => trip.id), n = await page.evaluate(async () => (await idb.all('trips')).length);
+    await view(page, 0); await page.setInputFiles('#file', [path.join(OUT, 'tahoe1.gpx'), path.join(OUT, 'tahoe2.gpx')]); await page.waitForTimeout(700);
+    c('several GPX files make one new trip', await page.evaluate(() => trip.name) === 'Tahoe both' && await page.evaluate(id1 => trip.id !== id1, id1) && await page.evaluate(async () => (await idb.all('trips')).length) === n + 1);
+    c('…with their routes joined and markers kept', await page.evaluate(() => JSON.stringify(trip.route) === '[[39.1,-120.03],[39.14,-120.04],[39.16,-120.05]]' && trip.marks.length === 1 && trip.marks[0].name === 'Camp'));
+    c('…and the toast says how many files', /Imported Tahoe both from 2 files/.test(await page.text('#toast')), await page.text('#toast'));
+    fs.writeFileSync(path.join(OUT, 'other.json'), '{}');
+    await page.setInputFiles('#file', [path.join(OUT, 'tahoe1.gpx'), path.join(OUT, 'other.json')]); await page.waitForTimeout(400);
+    c('an Outback file with other files is refused', /one Outback file at a time/.test(await page.text('#toast')), await page.text('#toast'));
+    await page.evaluate(async id1 => { await idb.del('trips', trip.id); await openTrip(await idb.get('trips', id1)); }, id1); await page.waitForTimeout(400); }
   await page.click('#fcBtn'); await waitForecast(page);
   c('no tide stations nearby -> lake', await page.evaluate(() => trip.env) === 'lake');
   c('tidal cells hidden on a lake', !(await page.isVisible('#tideV')) && !(await page.isVisible('#stationsBtn')));
