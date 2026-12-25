@@ -140,8 +140,11 @@ async function install(ctx, opts = {}){
     if (opts.skiDown) return r.abort();
     const st = opts.chains || 'R-0', cc = (route, name, lat, lon) => ({ cc: { index: route + name, inService: 'true', location: { route, locationName: name, latitude: String(lat), longitude: String(lon) },
       statusData: { statusTimestamp: { statusDate: '2026-11-21', statusTime: '06:00:00' }, status: st, statusDescription: st === 'R-0' ? 'No chain controls are in effect at this time.' : st === 'ROAD CLOSED' ? 'Closed to traffic.' : 'Chains required.' } } });
-    json(r, { data: r.request().url().includes('d10') ? [cc('SR-88', 'KIRKWOOD', 38.70, -120.08), cc('SR-89', 'MONITOR PASS', 38.66, -119.72)]
-      : [cc('US-50', 'Echo Summit', 38.81, -120.03), cc('I-80', 'Kingvale', 39.31, -120.45), cc('SR-267', 'Northstar Rd', 39.29, -120.10), cc('SR-28', 'Kings Beach', 39.23, -120.01)] });
+    const L = r.request().url().includes('d10') ? [cc('SR-88', 'KIRKWOOD', 38.70, -120.08), cc('SR-89', 'MONITOR PASS', 38.66, -119.72)]
+      : [cc('US-50', 'Echo Summit', 38.81, -120.03), cc('I-80', 'Kingvale', 39.31, -120.45), cc('SR-267', 'Northstar Rd', 39.29, -120.10), cc('SR-28', 'Kings Beach', 39.23, -120.01)];
+    // opts.trucks: as in the real feed, each station listed again with a truck-only status and Caltrans' Donner Summit text
+    if (opts.trucks) L.push(...L.map(x => ({ cc: { ...x.cc, index: x.cc.index + 'T', statusData: { ...x.cc.statusData, status: opts.trucks, statusDescription: `Truck chain requirements are ${opts.trucks === 'MAX' ? 'maximum' : 'minimum'} for all trucks using Donner Summit.` } } })));
+    json(r, { data: L });
   });
 
   // Open-Meteo Marine: sea surface 61–63 °F (opts.water 'none' or 'nomodel': no data, as in a slough; 'model': no NOAA water station)
