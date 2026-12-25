@@ -58,6 +58,13 @@ module.exports = async (browser, url, check) => {
     c('chain control R-2 named', /R-2/.test(await page.text('#skiSheet')));
     await ctx.close();
   }
+  { // truck-only statuses (MIN, MAX) are left out: they aren't a closure, and their text names Donner Summit on every road
+    const { ctx, page } = await sheetFor({ chains: 'R-2', trucks: 'MAX' });
+    const t = await page.text('#skiSheet');
+    c('truck chain requirements are left out', !/Donner|Truck|MAX/.test(t) && /R-2/.test(t), t.slice(0, 300));
+    c('…and don\'t make a resort Skip', (await page.locator('#skiSheet .skiV').allInnerTexts()).some(v => v !== 'Skip'));
+    await ctx.close();
+  }
   {
     const { ctx, page } = await sheetFor({ chains: 'ROAD CLOSED' });
     c('a closed road means Skip', (await page.locator('#skiSheet .skiV').allInnerTexts()).every(v => v === 'Skip'));
